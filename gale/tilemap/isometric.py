@@ -11,11 +11,11 @@ Author: Alejandro Mujica (aledrums@gmail.com)
 """
 
 import math
-from typing import Any, Optional, Tuple
+from typing import Any, Optional, Sequence, Tuple
 
 import pygame
 
-from .tilemap import TileMap, Tileset, decode_gid
+from .tilemap import TileMap, Tileset
 
 
 def cartesian_to_isometric(
@@ -130,11 +130,20 @@ class IsometricTileMap(TileMap):
         )
         return (int(math.floor(row_f)), int(math.floor(col_f)))
 
-    def render(self, surface: pygame.Surface, camera: Optional[Any] = None) -> None:
+    def render(
+        self,
+        surface: pygame.Surface,
+        camera: Optional[Any] = None,
+        layers: Optional[Sequence[str]] = None,
+    ) -> None:
         """
-        :param surface: The surface to draw every layer onto.
+        :param surface: The surface to draw layers onto.
         :param camera: A gale.camera.Camera to translate/scale tiles through and cull whatever falls outside its viewport. The default value is None, rendering the whole map at a 1:1 scale starting at (0, 0).
+        :param layers: Optional sequence of layer names to render, in the order given. The default value is None, rendering every layer in add_layer order.
+        :raises KeyError: If any name in layers does not match an added layer.
         """
+        layer_names = self._layer_order if layers is None else layers
+        grids = [self._layers[name] for name in layer_names]
         viewport_rect: Optional[pygame.Rect] = None
 
         if camera is not None:
@@ -142,27 +151,25 @@ class IsometricTileMap(TileMap):
                 0, 0, camera.viewport_width, camera.viewport_height
             )
 
-        for name in self.layer_names():
-            grid = self.get_layer(name)
+        blit = surface.blit
+        resolve_tile = self._resolve_tile
 
+        for grid in grids:
             for row in range(self.rows):
+                grid_row = grid[row]
+
                 for col in range(self.cols):
-                    raw_gid = grid[row][col]
+                    raw_gid = grid_row[col]
 
                     if raw_gid == 0:
                         continue
 
-                    gid, flip_horizontal, flip_vertical, flip_diagonal = decode_gid(
-                        raw_gid
-                    )
-                    tileset = self.tileset_for_gid(gid)
+                    resolved = resolve_tile(raw_gid)
 
-                    if tileset is None:
+                    if resolved is None:
                         continue
 
-                    tile_image, source_rect = self._tile_image(
-                        tileset, gid, flip_horizontal, flip_vertical, flip_diagonal
-                    )
+                    tile_image, source_rect = resolved
                     top_x, top_y = self.position_of(row, col)
                     dest_rect = pygame.Rect(
                         round(top_x - self.tile_width / 2),
@@ -172,7 +179,7 @@ class IsometricTileMap(TileMap):
                     )
 
                     if camera is None:
-                        surface.blit(tile_image, dest_rect, source_rect)
+                        blit(tile_image, dest_rect, source_rect)
                     else:
                         screen_rect = camera.apply(dest_rect)
 
@@ -181,4 +188,4 @@ class IsometricTileMap(TileMap):
                         ):
                             continue
 
-                        surface.blit(tile_image, screen_rect, source_rect)
+                        blit(tile_image, screen_rect, source_rect)

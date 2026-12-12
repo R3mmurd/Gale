@@ -7,9 +7,11 @@ rendered with gale.camera culling built in).
 Author: Alejandro Mujica (aledrums@gmail.com)
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import pygame
+
+_MISSING: Any = object()
 
 from gale.frames import generate_frames
 
@@ -170,6 +172,9 @@ class TileMap:
         self._layers: Dict[str, List[List[int]]] = {}
         self._layer_order: List[str] = []
         self._flip_cache: Dict[Tuple[int, int, bool, bool, bool], pygame.Surface] = {}
+        self._gid_cache: Dict[
+            int, Optional[Tuple[pygame.Surface, Optional[pygame.Rect]]]
+        ] = {}
 
     @property
     def pixel_width(self) -> int:
@@ -185,6 +190,7 @@ class TileMap:
         """
         self.tilesets.append(tileset)
         self.tilesets.sort(key=lambda t: t.first_gid)
+        self._gid_cache.clear()
 
     def add_layer(
         self, name: str, grid: Optional[List[List[int]]] = None
@@ -317,49 +323,128 @@ class TileMap:
 
         return tile_image, None
 
-    def render(self, surface: pygame.Surface, camera: Optional[Any] = None) -> None:
+    def _resolve_tile(
+        self, raw_gid: int
+    ) -> Optional[Tuple[pygame.Surface, Optional[pygame.Rect]]]:
+        cached = self._gid_cache.get(raw_gid, _MISSING)
+
+        if cached is not _MISSING:
+            return cached
+
+        gid, flip_horizontal, flip_vertical, flip_diagonal = decode_gid(raw_gid)
+        tileset = self.tileset_for_gid(gid)
+
+        if tileset is None:
+            self._gid_cache[raw_gid] = None
+            return None
+
+        resolved = self._tile_image(
+            tileset, gid, flip_horizontal, flip_vertical, flip_diagonal
+        )
+        self._gid_cache[raw_gid] = resolved
+        return resolved
+
+    def render(
+        self,
+        surface: pygame.Surface,
+        camera: Optional[Any] = None,
+        layers: Optional[Sequence[str]] = None,
+    ) -> None:
         """
-        :param surface: The surface to draw every layer onto.
+        :param surface: The surface to draw layers onto.
         :param camera: A gale.camera.Camera to translate/scale tiles through and cull to only the visible range. The default value is None, rendering the whole map at a 1:1 scale starting at (0, 0).
+        :param layers: Optional sequence of layer names to render, in the order given (useful to draw ground layers behind entities and overhead layers in front). The default value is None, rendering every layer in add_layer order.
+        :raises KeyError: If any name in layers does not match an added layer.
         """
+        layer_names = self._layer_order if layers is None else layers
+        grids = [self._layers[name] for name in layer_names]
+
         if camera is None:
             row_range: range = range(self.rows)
             col_range: range = range(self.cols)
         else:
-            row_range, col_range = self._visible_range(camera)
+            row_range, col_range = self.visible_range(camera)
 
-        for name in self._layer_order:
-            grid = self._layers[name]
+        blit = surface.blit
+        resolve_tile = self._resolve_tile
+        tile_width = self.tile_width
+        tile_height = self.tile_height
 
-            for row in row_range:
-                for col in col_range:
-                    raw_gid = grid[row][col]
+        if camera is None:
+            for grid in grids:
+                for row in row_range:
+                    grid_row = grid[row]
+                    y = row * tile_height
 
-                    if raw_gid == 0:
-                        continue
+                    for col in col_range:
+                        raw_gid = grid_row[col]
 
-                    gid, flip_horizontal, flip_vertical, flip_diagonal = decode_gid(
-                        raw_gid
-                    )
-                    tileset = self.tileset_for_gid(gid)
+                        if raw_gid == 0:
+                            continue
 
-                    if tileset is None:
-                        continue
+                        resolved = resolve_tile(raw_gid)
 
-                    tile_image, source_rect = self._tile_image(
-                        tileset, gid, flip_horizontal, flip_vertical, flip_diagonal
-                    )
-                    x, y = self.position_of(row, col)
+                        if resolved is None:
+                            continue
 
-                    if camera is None:
-                        surface.blit(tile_image, (x, y), source_rect)
-                    else:
-                        dest_rect = camera.apply(
-                            pygame.Rect(x, y, self.tile_width, self.tile_height)
+                        tile_image, source_rect = resolved
+                        blit(tile_image, (col * tile_width, y), source_rect)
+        elif camera.zoom == 1.0:
+            offset_x, offset_y = camera.offset
+
+            for grid in grids:
+                for row in row_range:
+                    grid_row = grid[row]
+                    screen_y = round(row * tile_height - offset_y)
+
+                    for col in col_range:
+                        raw_gid = grid_row[col]
+
+                        if raw_gid == 0:
+                            continue
+
+                        resolved = resolve_tile(raw_gid)
+
+                        if resolved is None:
+                            continue
+
+                        tile_image, source_rect = resolved
+                        blit(
+                            tile_image,
+                            (round(col * tile_width - offset_x), screen_y),
+                            source_rect,
                         )
-                        surface.blit(tile_image, dest_rect, source_rect)
+        else:
+            for grid in grids:
+                for row in row_range:
+                    grid_row = grid[row]
+                    y = row * tile_height
 
-    def _visible_range(self, camera: Any) -> Tuple[range, range]:
+                    for col in col_range:
+                        raw_gid = grid_row[col]
+
+                        if raw_gid == 0:
+                            continue
+
+                        resolved = resolve_tile(raw_gid)
+
+                        if resolved is None:
+                            continue
+
+                        tile_image, source_rect = resolved
+                        dest_rect = camera.apply(
+                            pygame.Rect(col * tile_width, y, tile_width, tile_height)
+                        )
+                        blit(tile_image, dest_rect, source_rect)
+
+    def visible_range(self, camera: Any) -> Tuple[range, range]:
+        """
+        Compute the (row_range, col_range) of tiles intersecting camera's
+        viewport, clamped to this map's bounds.
+
+        :param camera: A gale.camera.Camera instance.
+        :returns: A (row_range, col_range) pair of Python range objects.
+        """
         offset_x, offset_y = camera.offset
         view_width = camera.viewport_width / camera.zoom
         view_height = camera.viewport_height / camera.zoom
@@ -370,3 +455,6 @@ class TileMap:
         max_row = min(self.rows - 1, int((offset_y + view_height) // self.tile_height))
 
         return range(min_row, max_row + 1), range(min_col, max_col + 1)
+
+    def _visible_range(self, camera: Any) -> Tuple[range, range]:
+        return self.visible_range(camera)
