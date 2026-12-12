@@ -1,8 +1,10 @@
 import unittest
+from unittest import mock
 
 import pygame
 
 from gale.input_handler import MouseClickData
+from gale.text import Text
 from gale.ui.button import Button
 
 
@@ -45,6 +47,22 @@ class ButtonTestCase(unittest.TestCase):
         )
         self.assertFalse(self.button.on_confirm())
         self.assertEqual(self.clicked, [])
+
+    def test_render_caches_text_across_frames_and_moves(self) -> None:
+        surface = pygame.Surface((200, 100))
+        with mock.patch("gale.ui.button.Text", wraps=Text) as mock_text:
+            self.button.render(surface)
+            self.button.x = 20
+            self.button.render(surface)
+            self.assertEqual(mock_text.call_count, 1)
+
+            self.button.text = "Resume"
+            self.button.render(surface)
+            self.assertEqual(mock_text.call_count, 2)
+
+            self.button.enabled = False
+            self.button.render(surface)
+            self.assertEqual(mock_text.call_count, 3)
 
 
 if __name__ == "__main__":

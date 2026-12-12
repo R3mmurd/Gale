@@ -1,8 +1,10 @@
 import unittest
+from unittest import mock
 
 import pygame
 
 from gale.input_handler import MouseClickData
+from gale.text import Text
 from gale.ui.text_box import PaginatedTextBox, TextBox
 
 
@@ -58,6 +60,19 @@ class TextBoxTestCase(unittest.TestCase):
         self.text_box.next_page()
         self.assertTrue(self.text_box.previous_page())
         self.assertEqual(self.text_box.page_index, 0)
+
+    def test_render_caches_page_lines_and_drops_previous_page(self) -> None:
+        surface = pygame.Surface((500, 100))
+        with mock.patch("gale.ui.text_box.Text", wraps=Text) as mock_text:
+            self.text_box.render(surface)
+            self.assertEqual(mock_text.call_count, 2)
+            self.text_box.render(surface)
+            self.assertEqual(mock_text.call_count, 2)
+
+            self.text_box.next_page()
+            self.text_box.render(surface)
+            self.assertEqual(mock_text.call_count, 4)
+            self.assertEqual(len(self.text_box._text_cache), 2)
 
     def test_has_next_and_previous_page(self) -> None:
         self.assertFalse(self.text_box.has_previous_page)

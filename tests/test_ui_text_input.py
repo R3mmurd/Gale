@@ -1,8 +1,10 @@
 import unittest
+from unittest import mock
 
 import pygame
 
 from gale.input_handler import KEY_BACKSPACE, KEY_LEFT, KEY_RETURN, KeyboardData
+from gale.text import Text
 from gale.ui.text_input import TextInput
 
 
@@ -52,6 +54,17 @@ class TextInputTestCase(unittest.TestCase):
 
     def test_wants_raw_keyboard(self) -> None:
         self.assertTrue(self.text_input.wants_raw_keyboard)
+
+    def test_render_caches_text_until_text_changes(self) -> None:
+        surface = pygame.Surface((300, 100))
+        with mock.patch("gale.ui.text_input.Text", wraps=Text) as mock_text:
+            self.text_input.render(surface)
+            self.text_input.render(surface)
+            self.assertEqual(mock_text.call_count, 1)
+
+            self.text_input.handle_key(key_data(pygame.K_c, "c"))
+            self.text_input.render(surface)
+            self.assertEqual(mock_text.call_count, 2)
 
 
 if __name__ == "__main__":

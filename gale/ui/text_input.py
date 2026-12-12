@@ -73,6 +73,8 @@ class TextInput(Widget):
         self.on_submit: Optional[Callable[[str], None]] = on_submit
         self.wants_raw_keyboard = True
         self.focusable = True
+        self._cached_text_key: Optional[Tuple[str, int, Tuple[int, ...]]] = None
+        self._cached_text: Optional[Text] = None
 
     def handle_key(self, data: KeyboardData) -> bool:
         """
@@ -125,14 +127,24 @@ class TextInput(Widget):
         )
 
         font = self._font if self._font is not None else self.theme.font
-        text_obj = Text(
-            self.text,
-            font,
-            self.x + self.theme.padding,
-            self.rect.centery - font.get_linesize() // 2,
-            self.theme.text_color,
-        )
-        text_obj.render(surface)
+        text_x = self.x + self.theme.padding
+        text_y = self.rect.centery - font.get_linesize() // 2
+        cache_key = (self.text, id(font), tuple(pygame.Color(self.theme.text_color)))
+
+        if self._cached_text_key != cache_key or self._cached_text is None:
+            self._cached_text = Text(
+                self.text,
+                font,
+                text_x,
+                text_y,
+                self.theme.text_color,
+            )
+            self._cached_text_key = cache_key
+        else:
+            self._cached_text.x = text_x
+            self._cached_text.y = text_y
+
+        self._cached_text.render(surface)
 
         if self.focused:
             cursor_x = (
