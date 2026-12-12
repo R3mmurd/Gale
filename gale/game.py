@@ -88,6 +88,8 @@ class Game(InputListener):
         fps: Optional[int] = None,
         fixed_timestep: Optional[float] = None,
         *args: Tuple[Any],
+        max_dt: Optional[float] = None,
+        max_fixed_steps: Optional[int] = None,
         **kwargs: Dict[str, Any],
     ) -> None:
         """
@@ -106,6 +108,8 @@ class Game(InputListener):
         :param virtual_height: Height we're trying to emulate. Resolved from settings.VIRTUAL_HEIGHT, itself None by default, meaning the same value as window_height.
         :param fps: Number of frame per seconds. Resolved from settings.FPS, itself 60 by default. *args and **kwargs Any argument list of keyword arguments that are accepted by pygame.display.set_mode.
         :param fixed_timestep: Seconds between two fixed_update() calls. Resolved from settings.FIXED_TIMESTEP, itself 1/60 by default. Unrelated to fps: fixed_update() runs zero, one, or several times per frame so it always advances by exactly this much real time, regardless of the frame rate.
+        :param max_dt: Upper bound (in seconds) clamped onto each frame's dt before updating, preventing huge time jumps after a stall. Resolved from settings.MAX_DT, itself 0.25 by default.
+        :param max_fixed_steps: Maximum number of fixed_update() calls allowed in a single frame; excess accumulated time beyond this cap is discarded so a slow frame cannot trigger an ever-growing backlog. Resolved from settings.MAX_FIXED_STEPS, itself 5 by default.
         """
         self.window_width: int = (
             window_width if window_width is not None else settings.WINDOW_WIDTH
@@ -131,6 +135,18 @@ class Game(InputListener):
                 f"fixed_timestep must be positive, got {self.fixed_timestep!r} -- "
                 "a zero or negative value would make __update's accumulator loop "
                 "run forever."
+            )
+
+        self.max_dt: float = max_dt if max_dt is not None else settings.MAX_DT
+        if self.max_dt <= 0:
+            raise ValueError(f"max_dt must be positive, got {self.max_dt!r}.")
+
+        self.max_fixed_steps: int = (
+            max_fixed_steps if max_fixed_steps is not None else settings.MAX_FIXED_STEPS
+        )
+        if self.max_fixed_steps <= 0:
+            raise ValueError(
+                f"max_fixed_steps must be positive, got {self.max_fixed_steps!r}."
             )
 
         self._accumulator: float = 0.0
@@ -196,15 +212,22 @@ class Game(InputListener):
     def __update(self, dt: float) -> None:
         """
         Advance fixed_update() by as many fixed_timestep steps as the
-        accumulated time covers, update the timer and the memoize
+        accumulated time covers (capped to max_dt / max_fixed_steps to
+        prevent a spiral of death), update the timer and the memoize
         cache registry, and call the method update that you should
         implement.
         """
+        dt = min(dt, self.max_dt)
         self._accumulator += dt
 
-        while self._accumulator >= self.fixed_timestep:
+        steps = 0
+        while self._accumulator >= self.fixed_timestep and steps < self.max_fixed_steps:
             self.fixed_update()
             self._accumulator -= self.fixed_timestep
+            steps += 1
+
+        if self._accumulator >= self.fixed_timestep:
+            self._accumulator = 0.0
 
         Timer.update(dt)
         Memo.update(dt)
@@ -215,11 +238,18 @@ class Game(InputListener):
         Prepare screen for render and calls the method render
         that you should implement.
         """
-        self.render_surface.fill((0, 0, 0))
-        self.render(self.render_surface)
-        self.screen.blit(
-            pygame.transform.scale(self.render_surface, self.screen.get_size()), (0, 0)
-        )
+        screen_size = self.screen.get_size()
+
+        if screen_size == (self.virtual_width, self.virtual_height):
+            self.screen.fill((0, 0, 0))
+            self.render(self.screen)
+        else:
+            self.render_surface.fill((0, 0, 0))
+            self.render(self.render_surface)
+            self.screen.blit(
+                pygame.transform.scale(self.render_surface, screen_size), (0, 0)
+            )
+
         pygame.display.update()
 
     def exec(self) -> None:
