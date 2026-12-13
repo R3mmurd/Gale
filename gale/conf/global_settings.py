@@ -18,6 +18,8 @@ VIRTUAL_WIDTH = None
 VIRTUAL_HEIGHT = None
 FPS = 60
 FIXED_TIMESTEP = 1.0 / 60.0
+MAX_DT = 0.25
+MAX_FIXED_STEPS = 5
 
 # gale.save.SaveManager's defaults. SAVE_DIR is relative to the
 # project's own working directory, the same convention gale-admin's
