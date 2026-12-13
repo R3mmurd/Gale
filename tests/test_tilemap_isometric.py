@@ -82,6 +82,29 @@ class IsometricTileMapTestCase(unittest.TestCase):
         )
         self.tilemap.render(surface, camera)
 
+    def test_render_selected_layers_and_unknown_layer(self) -> None:
+        image = pygame.Surface((128, 32))
+        image.fill((255, 0, 0), pygame.Rect(0, 0, 64, 32))
+        image.fill((0, 255, 0), pygame.Rect(64, 0, 64, 32))
+        self.tilemap.add_tileset(Tileset(image, 64, 32, first_gid=1))
+        ground = self.tilemap.add_layer("ground")
+        roof = self.tilemap.add_layer("roof")
+        ground[0][0] = 1
+        roof[0][0] = 2
+
+        surface = pygame.Surface((self.tilemap.pixel_width, self.tilemap.pixel_height))
+        top_x, top_y = self.tilemap.position_of(0, 0)
+        sample = (round(top_x), round(top_y + 16))
+
+        self.tilemap.render(surface, layers=["ground"])
+        self.assertEqual(surface.get_at(sample)[:3], (255, 0, 0))
+
+        self.tilemap.render(surface, layers=["roof"])
+        self.assertEqual(surface.get_at(sample)[:3], (0, 255, 0))
+
+        with self.assertRaises(KeyError):
+            self.tilemap.render(surface, layers=["missing"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 import pygame
 
@@ -282,6 +283,81 @@ class FlippedTileTestCase(unittest.TestCase):
         self.assertEqual(
             tilemap.properties_of_gid(1 | FLIP_VERTICAL_FLAG), {"collision": "solid"}
         )
+
+
+class TileMapLayerRenderAndCacheTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        pygame.display.init()
+        pygame.display.set_mode((1, 1))
+        # 2x1 tileset of 16x16: gid 1 is red, gid 2 is green.
+        image = pygame.Surface((32, 16))
+        image.fill((255, 0, 0), pygame.Rect(0, 0, 16, 16))
+        image.fill((0, 255, 0), pygame.Rect(16, 0, 16, 16))
+        self.tileset = Tileset(image, 16, 16, first_gid=1)
+        self.tilemap = TileMap(tile_width=16, tile_height=16, cols=4, rows=4)
+        self.tilemap.add_tileset(self.tileset)
+
+    def tearDown(self) -> None:
+        pygame.display.quit()
+
+    def test_render_selected_layers_only(self) -> None:
+        ground = self.tilemap.add_layer("ground")
+        roof = self.tilemap.add_layer("roof")
+        ground[0][0] = 1
+        roof[0][0] = 2
+
+        surface = pygame.Surface((64, 64))
+        self.tilemap.render(surface, layers=["ground"])
+        self.assertEqual(surface.get_at((8, 8))[:3], (255, 0, 0))
+
+        self.tilemap.render(surface, layers=["roof"])
+        self.assertEqual(surface.get_at((8, 8))[:3], (0, 255, 0))
+
+    def test_render_unknown_layer_raises_key_error(self) -> None:
+        self.tilemap.add_layer("ground")
+        surface = pygame.Surface((64, 64))
+        with self.assertRaises(KeyError):
+            self.tilemap.render(surface, layers=["missing"])
+
+    def test_visible_range_is_public_and_clamped(self) -> None:
+        camera = Camera(32, 32, x=16, y=16)
+        row_range, col_range = self.tilemap.visible_range(camera)
+        self.assertEqual(list(row_range), [0, 1, 2])
+        self.assertEqual(list(col_range), [0, 1, 2])
+
+    def test_render_caches_raw_gid_resolution_and_invalidates_on_add_tileset(
+        self,
+    ) -> None:
+        ground = self.tilemap.add_layer("ground")
+        ground[0][0] = 1
+        ground[0][1] = 1
+        ground[1][0] = 1
+        ground[1][1] = 3  # not in first tileset yet
+
+        surface = pygame.Surface((64, 64))
+        with mock.patch.object(
+            self.tilemap, "tileset_for_gid", wraps=self.tilemap.tileset_for_gid
+        ) as mock_lookup:
+            self.tilemap.render(surface)
+            self.tilemap.render(surface)
+            # Only 2 distinct raw_gids (1 and 3), resolved once each across both renders.
+            self.assertEqual(mock_lookup.call_count, 2)
+
+        # Adding a second tileset covering gid 3 invalidates the cache.
+        blue_img = pygame.Surface((16, 16))
+        blue_img.fill((0, 0, 255))
+        self.tilemap.add_tileset(Tileset(blue_img, 16, 16, first_gid=3))
+        self.tilemap.render(surface)
+        self.assertEqual(surface.get_at((24, 24))[:3], (0, 0, 255))
+
+    def test_render_with_camera_zoom_one_matches_screen_position(self) -> None:
+        ground = self.tilemap.add_layer("ground")
+        ground[1][2] = 2  # world (32, 16)
+        surface = pygame.Surface((32, 32))
+        camera = Camera(32, 32, x=48, y=32)  # offset (32, 16) -> tile lands at (0, 0)
+
+        self.tilemap.render(surface, camera, layers=["ground"])
+        self.assertEqual(surface.get_at((8, 8))[:3], (0, 255, 0))
 
 
 if __name__ == "__main__":

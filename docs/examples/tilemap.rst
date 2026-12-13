@@ -33,9 +33,14 @@ Building a TileMap by hand
    # Every frame:
    tilemap.render(surface, camera)  # camera is optional; omit it to render 1:1 at (0, 0)
 
+   # Or render specific layers around entities for depth ordering:
+   tilemap.render(surface, camera, layers=["ground", "decor"])
+   player.render(surface, camera)
+   tilemap.render(surface, camera, layers=["roof"])
+
 ``tile_at(x, y)``/``position_of(row, col)`` convert between world
-pixels and grid cells, the same conversion every tile-based game ends
-up writing by hand otherwise.
+pixels and grid cells, and ``visible_range(camera)`` returns the
+clamped ``(row_range, col_range)`` intersecting ``camera``'s viewport.
 
 Loading a map made in Tiled
 ------------------------------
