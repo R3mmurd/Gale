@@ -16,8 +16,10 @@ from gale.input_handler import (
     KEY_LEFT,
     KEY_RETURN,
     KEY_RIGHT,
+    InputHandler,
     KeyboardData,
     MouseClickData,
+    TextInputData,
 )
 from gale.text import Text
 
@@ -28,14 +30,14 @@ from .widget import Widget
 class TextInput(Widget):
     """
     A single-line editable text field, for things like a player name,
-    a chat message, or a server address/join code. Needs raw keyboard
-    events rather than the confirm/navigate vocabulary, so its owner
-    (typically UIManager) must call handle_key directly while this
-    widget is focused (see wants_raw_keyboard).
+    a chat message, or a server address/join code. Supports composed
+    Unicode/IME/virtual-keyboard entry via ``handle_text_input``
+    (driven by ``pygame.TEXTINPUT`` / ``InputHandler.set_text_input_action``)
+    as well as editing keys (Backspace, Delete, Left, Right, Enter) and
+    legacy ``KEYDOWN.unicode`` fallback via ``handle_key``.
 
-    Limitation: built on pygame's KEYDOWN.unicode, so it only supports
-    ASCII-range input, not full IME/composed-character entry. That is
-    enough for names, chat, and join codes, but not for every language.
+    Focusing this widget calls ``pygame.key.start_text_input()`` and
+    blurring it calls ``pygame.key.stop_text_input()``.
 
     Usage example:
 
@@ -73,6 +75,49 @@ class TextInput(Widget):
         self.on_submit: Optional[Callable[[str], None]] = on_submit
         self.wants_raw_keyboard = True
         self.focusable = True
+        self._receiving_text_input: bool = False
+
+    def on_focus(self) -> None:
+        try:
+            pygame.key.start_text_input()
+        except pygame.error:
+            pass
+
+    def on_blur(self) -> None:
+        self._receiving_text_input = False
+        try:
+            pygame.key.stop_text_input()
+        except pygame.error:
+            pass
+
+    def handle_text_input(self, data: TextInputData) -> bool:
+        """
+        Insert composed Unicode text from a pygame.TEXTINPUT event at the
+        cursor, respecting max_length.
+
+        :param data: The TextInputData event to insert.
+        :returns: Whether the event was consumed.
+        """
+        if not self.enabled:
+            return False
+
+        self._receiving_text_input = True
+        printable = "".join(ch for ch in data.text if ch.isprintable())
+
+        if not printable:
+            return True
+
+        if self.max_length is not None:
+            remaining = self.max_length - len(self.text)
+            if remaining <= 0:
+                return True
+            printable = printable[:remaining]
+
+        self.text = (
+            self.text[: self.cursor_index] + printable + self.text[self.cursor_index :]
+        )
+        self.cursor_index += len(printable)
+        return True
 
     def handle_key(self, data: KeyboardData) -> bool:
         """
@@ -101,7 +146,12 @@ class TextInput(Widget):
         elif key == KEY_RETURN:
             if self.on_submit is not None:
                 self.on_submit(self.text)
-        elif data.unicode and data.unicode.isprintable():
+        elif (
+            not self._receiving_text_input
+            and not InputHandler.input_binding[TextInputData.get_action_name()]
+            and data.unicode
+            and data.unicode.isprintable()
+        ):
             if self.max_length is None or len(self.text) < self.max_length:
                 self.text = (
                     self.text[: self.cursor_index]

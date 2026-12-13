@@ -62,10 +62,28 @@ class Widget:
         self._theme: Optional[Theme] = theme
         self.visible: bool = visible
         self.enabled: bool = enabled
-        self.focused: bool = False
+        self._focused: bool = False
         self.hovered: bool = False
         self.parent: Optional["Widget"] = None
         self.wants_raw_keyboard: bool = False
+
+    @property
+    def focused(self) -> bool:
+        return self._focused
+
+    @focused.setter
+    def focused(self, value: bool) -> None:
+        new_value = bool(value)
+
+        if new_value == self._focused:
+            return
+
+        self._focused = new_value
+
+        if new_value:
+            self.on_focus()
+        else:
+            self.on_blur()
 
     @property
     def theme(self) -> Theme:
@@ -105,3 +123,9 @@ class Widget:
 
     def on_navigate(self, direction: Direction) -> bool:
         return False
+
+    def on_focus(self) -> None:
+        pass
+
+    def on_blur(self) -> None:
+        pass

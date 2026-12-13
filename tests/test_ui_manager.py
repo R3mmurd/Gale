@@ -2,7 +2,13 @@ import unittest
 
 import pygame
 
-from gale.input_handler import KEY_RETURN, KeyboardData, MouseClickData, MouseMotionData
+from gale.input_handler import (
+    KEY_RETURN,
+    KeyboardData,
+    MouseClickData,
+    MouseMotionData,
+    TextInputData,
+)
 from gale.ui.button import Button
 from gale.ui.container import Container
 from gale.ui.manager import UIManager
@@ -129,6 +135,29 @@ class UIManagerRawKeyboardTestCase(unittest.TestCase):
         manager.on_input("any_key", key_data(pygame.K_a))
 
         self.assertEqual(clicked, [])
+
+    def test_text_input_data_reaches_focused_text_input_without_triggering_navigation(
+        self,
+    ) -> None:
+        text_input = TextInput(0, 0, 100, 20, initial_text="")
+        button = Button(0, 30, 100, 20, "Other")
+        container = Container(0, 0, 100, 100, children=[text_input, button])
+        manager = UIManager(
+            container,
+            virtual_width=100,
+            window_width=100,
+            virtual_height=100,
+            window_height=100,
+            navigate_actions={"text_input": (0, 1)},
+        )
+
+        manager.on_input(
+            "text_input", TextInputData(pygame.event.Event(pygame.TEXTINPUT, text="ñ"))
+        )
+
+        self.assertEqual(text_input.text, "ñ")
+        self.assertTrue(text_input.focused)
+        self.assertFalse(button.focused)
 
 
 class UIManagerUpdateRenderTestCase(unittest.TestCase):

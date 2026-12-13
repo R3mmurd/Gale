@@ -9,7 +9,12 @@ Author: Alejandro Mujica (aledrums@gmail.com)
 
 from typing import Dict, Optional
 
-from gale.input_handler import KeyboardData, MouseClickData, MouseMotionData
+from gale.input_handler import (
+    KeyboardData,
+    MouseClickData,
+    MouseMotionData,
+    TextInputData,
+)
 
 from .container import Container
 from .widget import Direction, Widget
@@ -95,6 +100,14 @@ class UIManager:
             self.root.on_mouse_click(self._rescale(input_data.position), input_data)
         elif isinstance(input_data, KeyboardData):
             self._on_keyboard(input_id, input_data)
+        elif isinstance(input_data, TextInputData):
+            self._on_text_input(input_data)
+
+    def _on_text_input(self, input_data: TextInputData) -> None:
+        focused = _deepest_focused(self.root)
+
+        if focused is not None and hasattr(focused, "handle_text_input"):
+            focused.handle_text_input(input_data)
 
     def _on_keyboard(self, input_id: str, input_data: KeyboardData) -> None:
         if not input_data.pressed:

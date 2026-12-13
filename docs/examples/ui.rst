@@ -203,15 +203,23 @@ player must resolve by clicking something inside it instead), or call
 widget's ``on_click``, whatever — to trigger the same hide-and-call-
 ``on_close`` behavior the button does.
 
-Known limitations
--------------------
+Text input (Unicode, IME, and virtual keyboards)
+-------------------------------------------------
 
-- ``TextInput`` only supports ASCII-range input (``pygame.KEYDOWN``'s
-  ``unicode``), not full IME/composed-character entry — enough for
-  names, chat, and join codes, not every language. Full Unicode
-  support would need ``pygame.TEXTINPUT`` events wired into
-  ``gale.input_handler``, which is a separate, bigger change to that
-  module.
+``TextInput`` accepts editing keys (Backspace, Delete, Left, Right,
+Enter) through ``KeyboardData`` and full composed Unicode text
+(accents, IME, and mobile virtual keyboards) through
+``pygame.TEXTINPUT``. Bind ``TEXTINPUT`` once in your input setup:
+
+.. code-block:: python
+
+   InputHandler.set_text_input_action("text_input")
+
+``UIManager`` routes every ``TextInputData`` straight to the currently
+focused ``TextInput`` without colliding with navigation or confirm
+bindings, and ``TextInput`` automatically calls
+``pygame.key.start_text_input()`` / ``stop_text_input()`` when it gains
+or loses focus.
 - No built-in widget animation: drive a plain attribute (``value``,
   ``x``, ...) with ``gale.timer.Timer.tween`` instead, the same way
   the existing examples already animate everything else.
