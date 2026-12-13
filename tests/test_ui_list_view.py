@@ -1,8 +1,10 @@
 import unittest
+from unittest import mock
 
 import pygame
 
 from gale.input_handler import MouseClickData
+from gale.text import Text
 from gale.ui.list_view import ListView
 
 
@@ -52,6 +54,19 @@ class ListViewTestCase(unittest.TestCase):
         self.list_view.on_mouse_click((50, 35), click_data(released=True))
         self.assertEqual(self.list_view.selected_index, 1)
         self.assertEqual(self.selected, ["Join"])
+
+    def test_render_caches_item_labels_and_drops_removed_items(self) -> None:
+        surface = pygame.Surface((200, 120))
+        with mock.patch("gale.ui.list_view.Text", wraps=Text) as mock_text:
+            self.list_view.render(surface)
+            initial_count = mock_text.call_count
+            self.list_view.render(surface)
+            self.assertEqual(mock_text.call_count, initial_count)
+
+            self.list_view.items = [("Only", lambda: None)]
+            self.list_view.render(surface)
+            self.assertEqual(mock_text.call_count, initial_count + 1)
+            self.assertEqual(len(self.list_view._text_cache), 1)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ mouse or keyboard/gamepad.
 Author: Alejandro Mujica (aledrums@gmail.com)
 """
 
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import pygame
 
@@ -64,6 +64,7 @@ class ListView(Widget):
         self._font = font
         self.cursor: Optional[Cursor] = cursor
         self.focusable = True
+        self._text_cache: Dict[Tuple[str, int, Tuple[int, ...]], Text] = {}
 
     def row_height(self) -> float:
         return self.height / len(self.items) if self.items else self.height
@@ -82,6 +83,9 @@ class ListView(Widget):
             return
 
         font = self._font if self._font is not None else self.theme.font
+        font_id = id(font)
+        color_key = tuple(pygame.Color(self.theme.text_color))
+        new_cache: Dict[Tuple[str, int, Tuple[int, ...]], Text] = {}
 
         for index, (label, _) in enumerate(self.items):
             row_rect = self.row_rect(index)
@@ -92,18 +96,28 @@ class ListView(Widget):
                 )
                 pygame.draw.rect(surface, fill_color, row_rect)
 
-            text_obj = Text(
-                label,
-                font,
-                row_rect.centerx,
-                row_rect.centery,
-                self.theme.text_color,
-                center=True,
-            )
+            cache_key = (label, font_id, color_key)
+            text_obj = self._text_cache.get(cache_key)
+            if text_obj is None:
+                text_obj = Text(
+                    label,
+                    font,
+                    row_rect.centerx,
+                    row_rect.centery,
+                    self.theme.text_color,
+                    center=True,
+                )
+            else:
+                text_obj.x = row_rect.centerx
+                text_obj.y = row_rect.centery
+
+            new_cache[cache_key] = text_obj
             text_obj.render(surface)
 
             if index == self.selected_index and self.cursor is not None:
                 self.cursor.render(surface, (row_rect.x - 4, row_rect.centery))
+
+        self._text_cache = new_cache
 
     def on_mouse_motion(self, position: Tuple[float, float]) -> None:
         self.hovered = self.contains(position)

@@ -7,7 +7,7 @@ explicit Previous/Next buttons instead.
 Author: Alejandro Mujica (aledrums@gmail.com)
 """
 
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import pygame
 
@@ -63,6 +63,7 @@ class TextBox(Widget):
         self.on_close: Optional[Callable[[], None]] = on_close
         self._pages: List[List[str]] = self._paginate(text)
         self.page_index: int = 0
+        self._text_cache: Dict[Tuple[str, int, Tuple[int, ...]], Text] = {}
 
     def _paginate(self, text: str) -> List[List[str]]:
         font = self._font if self._font is not None else self.theme.font
@@ -159,16 +160,32 @@ class TextBox(Widget):
 
         font = self._font if self._font is not None else self.theme.font
         line_height = font.get_linesize()
+        font_id = id(font)
+        color_key = tuple(pygame.Color(self.theme.text_color))
+        new_cache: Dict[Tuple[str, int, Tuple[int, ...]], Text] = {}
 
         for i, line in enumerate(self._pages[self.page_index]):
-            text_obj = Text(
-                line,
-                font,
-                self.x + self.theme.padding,
-                self.y + self.theme.padding + i * line_height,
-                self.theme.text_color,
-            )
+            text_x = self.x + self.theme.padding
+            text_y = self.y + self.theme.padding + i * line_height
+            cache_key = (line, font_id, color_key)
+            text_obj = self._text_cache.get(cache_key)
+
+            if text_obj is None:
+                text_obj = Text(
+                    line,
+                    font,
+                    text_x,
+                    text_y,
+                    self.theme.text_color,
+                )
+            else:
+                text_obj.x = text_x
+                text_obj.y = text_y
+
+            new_cache[cache_key] = text_obj
             text_obj.render(surface)
+
+        self._text_cache = new_cache
 
     def on_mouse_click(
         self, position: Tuple[float, float], data: MouseClickData

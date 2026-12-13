@@ -58,6 +58,8 @@ class Button(Widget):
         self.on_click: Optional[Callable[[], None]] = on_click
         self._font = font
         self.focusable = True
+        self._cached_text_key: Optional[Tuple[str, int, Tuple[int, ...]]] = None
+        self._cached_text: Optional[Text] = None
 
     def _label_color(self) -> pygame.Color:
         if not self.enabled:
@@ -84,15 +86,24 @@ class Button(Widget):
             )
 
         font = self._font if self._font is not None else self.theme.font
-        text_obj = Text(
-            self.text,
-            font,
-            self.rect.centerx,
-            self.rect.centery,
-            self._label_color(),
-            center=True,
-        )
-        text_obj.render(surface)
+        label_color = self._label_color()
+        cache_key = (self.text, id(font), tuple(pygame.Color(label_color)))
+
+        if self._cached_text_key != cache_key or self._cached_text is None:
+            self._cached_text = Text(
+                self.text,
+                font,
+                self.rect.centerx,
+                self.rect.centery,
+                label_color,
+                center=True,
+            )
+            self._cached_text_key = cache_key
+        else:
+            self._cached_text.x = self.rect.centerx
+            self._cached_text.y = self.rect.centery
+
+        self._cached_text.render(surface)
 
     def on_mouse_click(
         self, position: Tuple[float, float], data: MouseClickData
