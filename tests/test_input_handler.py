@@ -6,12 +6,14 @@ from gale.input_handler import (
     GAMEPAD_AXIS_LEFT_X,
     GAMEPAD_BUTTON_A,
     GAMEPAD_BUTTON_B,
+    INPUT_EVENTS,
     InputHandler,
     KEY_a,
     KEY_s,
     MOD_CTRL,
     MOD_NONE,
     MOD_SHIFT,
+    TextInputData,
     apply_deadzone,
 )
 
@@ -180,3 +182,34 @@ class ApplyDeadzoneTestCase(unittest.TestCase):
     def test_custom_threshold(self) -> None:
         self.assertEqual(apply_deadzone(0.2, threshold=0.3), 0.0)
         self.assertEqual(apply_deadzone(0.4, threshold=0.3), 0.4)
+
+
+class InputHandlerTextInputTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        InputHandler.input_binding["text_input"] = {}
+        InputHandler.listeners = []
+        self.received = []
+        InputHandler.register_listener(self)
+
+    def tearDown(self) -> None:
+        InputHandler.input_binding["text_input"] = {}
+        InputHandler.listeners = []
+
+    def on_input(self, input_id: str, input_data) -> None:
+        self.received.append((input_id, input_data))
+
+    def test_textinput_is_in_input_events(self) -> None:
+        self.assertIn(pygame.TEXTINPUT, INPUT_EVENTS)
+
+    def test_unbound_textinput_is_ignored(self) -> None:
+        InputHandler.handle_input(pygame.event.Event(pygame.TEXTINPUT, text="ñ"))
+        self.assertEqual(self.received, [])
+
+    def test_bound_textinput_notifies_text_input_data(self) -> None:
+        InputHandler.set_text_input_action("text_input")
+        InputHandler.handle_input(pygame.event.Event(pygame.TEXTINPUT, text="áé"))
+        self.assertEqual(len(self.received), 1)
+        action_id, data = self.received[0]
+        self.assertEqual(action_id, "text_input")
+        self.assertIsInstance(data, TextInputData)
+        self.assertEqual(data.text, "áé")

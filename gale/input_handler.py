@@ -15,6 +15,7 @@ import pygame
 INPUT_EVENTS: Tuple[int, ...] = (
     pygame.KEYDOWN,
     pygame.KEYUP,
+    pygame.TEXTINPUT,
     pygame.MOUSEBUTTONDOWN,
     pygame.MOUSEBUTTONUP,
     pygame.MOUSEWHEEL,
@@ -196,10 +197,30 @@ class GamepadAxisData:
         return "gamepad_axis"
 
 
+class TextInputData:
+    """
+    Group the data associated to a text input event (pygame.TEXTINPUT),
+    carrying the composed Unicode string produced by the OS keyboard
+    layout, IME, or on-screen virtual keyboard.
+    """
+
+    def __init__(self, event: pygame.event.Event) -> None:
+        self.text: str = event.text
+
+    @staticmethod
+    def get_action_key(event: pygame.event.Event) -> None:
+        return None
+
+    @staticmethod
+    def get_action_name() -> str:
+        return "text_input"
+
+
 InputData = TypeVar(
     "InputData",
     bound=Union[
         KeyboardData,
+        TextInputData,
         MouseClickData,
         MouseWheelData,
         MouseMotionData,
@@ -464,6 +485,7 @@ class InputHandler:
     INPUT_DATA_TABLE: Dict[int, Type] = {
         pygame.KEYDOWN: KeyboardData,
         pygame.KEYUP: KeyboardData,
+        pygame.TEXTINPUT: TextInputData,
         pygame.MOUSEBUTTONUP: MouseClickData,
         pygame.MOUSEBUTTONDOWN: MouseClickData,
         pygame.MOUSEMOTION: MouseMotionData,
@@ -475,6 +497,7 @@ class InputHandler:
 
     input_binding: Dict[str, Dict] = {
         KeyboardData.get_action_name(): {},
+        TextInputData.get_action_name(): {},
         MouseClickData.get_action_name(): {},
         MouseWheelData.get_action_name(): {},
         MouseMotionData.get_action_name(): {},
@@ -546,6 +569,15 @@ class InputHandler:
         cls.input_binding[KeyboardData.get_action_name()][
             (_normalize_modifiers(modifiers), key)
         ] = action_id
+
+    @classmethod
+    def set_text_input_action(cls, action_id: str) -> None:
+        """
+        Bind every pygame.TEXTINPUT event to action_id.
+
+        :param action_id: The identifier of the action to notify.
+        """
+        cls.input_binding[TextInputData.get_action_name()][None] = action_id
 
     @classmethod
     def set_mouse_click_action(cls, button: int, action_id: str) -> None:
