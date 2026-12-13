@@ -20,7 +20,13 @@ class BaseState:
 
     It also is the base for any state. You should extend
     this class to implement any new state class.
+
+    When used in a StateStack, set ``opaque = True`` on full-screen states
+    that completely cover everything underneath them so StateStack.render
+    can skip rendering lower states.
     """
+
+    opaque: bool = False
 
     def __init__(self, state_machine: TypeVar("StateMachine")) -> None:
         self.state_machine: TypeVar("StateMachine") = state_machine
@@ -295,11 +301,20 @@ class StateStack:
 
     def render(self, surface: pygame.Surface) -> None:
         """
-        Call to render all of the states in the stack.
+        Render the visible states in the stack from bottom to top. If any
+        state has ``opaque = True``, rendering starts at the topmost opaque
+        state instead of drawing states fully covered underneath it.
 
         :param surface: The surface where the state should be rendered on.
         """
-        for state in self.states:
+        start_index = 0
+
+        for index in range(len(self.states) - 1, -1, -1):
+            if getattr(self.states[index], "opaque", False):
+                start_index = index
+                break
+
+        for state in self.states[start_index:]:
             state.render(surface)
 
     def clear(self) -> None:

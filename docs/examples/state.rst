@@ -194,3 +194,16 @@ StateStack
 
    # Closing the pause menu.
    state_stack.pop()
+
+If a stacked state covers the whole screen (for example, a full-screen
+options or inventory menu pushed over ``PlayState``), set ``opaque = True``
+on that state class (or instance) so ``StateStack.render`` skips drawing
+every state underneath it:
+
+.. code-block:: python
+
+   class OptionsState(BaseState):
+       opaque = True
+
+       def render(self, surface) -> None:
+           ...  # covers the full screen; states below it are not rendered

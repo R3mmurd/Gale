@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from gale.state import StateMachine, BaseState, HierarchicalState
+from gale.state import StateMachine, BaseState, HierarchicalState, StateStack
 
 
 class StateMachineTestCase(unittest.TestCase):
@@ -138,3 +138,75 @@ class HierarchicalStateTestCase(unittest.TestCase):
         with patch.object(InnerLeafState, "update", return_value=None) as update_method:
             state_machine.update(0.1)
         update_method.assert_called_once_with(0.1)
+
+
+class RecordingStackState(BaseState):
+    def __init__(self, state_machine, name: str, rendered: list) -> None:
+        super().__init__(state_machine)
+        self.name = name
+        self.rendered = rendered
+
+    def render(self, surface) -> None:
+        self.rendered.append(self.name)
+
+
+class OpaqueStackState(RecordingStackState):
+    opaque = True
+
+
+class StateStackTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.stack = StateStack()
+        self.rendered = []
+
+    def test_render_draws_all_states_when_none_is_opaque(self) -> None:
+        self.stack.push(RecordingStackState(self.stack, "play", self.rendered))
+        self.stack.push(RecordingStackState(self.stack, "pause", self.rendered))
+        self.stack.push(RecordingStackState(self.stack, "dialog", self.rendered))
+
+        self.stack.render("a surface")
+        self.assertEqual(self.rendered, ["play", "pause", "dialog"])
+
+    def test_render_skips_states_below_topmost_opaque_state(self) -> None:
+        self.stack.push(RecordingStackState(self.stack, "play", self.rendered))
+        self.stack.push(OpaqueStackState(self.stack, "options", self.rendered))
+        self.stack.push(RecordingStackState(self.stack, "confirm", self.rendered))
+
+        self.stack.render("a surface")
+        self.assertEqual(self.rendered, ["options", "confirm"])
+
+    def test_render_uses_highest_opaque_state_when_multiple_are_opaque(self) -> None:
+        self.stack.push(OpaqueStackState(self.stack, "title", self.rendered))
+        self.stack.push(RecordingStackState(self.stack, "hud", self.rendered))
+        self.stack.push(OpaqueStackState(self.stack, "map", self.rendered))
+
+        self.stack.render("a surface")
+        self.assertEqual(self.rendered, ["map"])
+
+    def test_render_respects_instance_opaque_override(self) -> None:
+        bottom = RecordingStackState(self.stack, "play", self.rendered)
+        top = RecordingStackState(self.stack, "menu", self.rendered)
+        top.opaque = True
+        self.stack.push(bottom)
+        self.stack.push(top)
+
+        self.stack.render("a surface")
+        self.assertEqual(self.rendered, ["menu"])
+
+    def test_render_handles_states_without_opaque_attribute(self) -> None:
+        rendered = self.rendered
+
+        class PlainState:
+            def enter(self) -> None:
+                pass
+
+            def render(self, surface) -> None:
+                rendered.append("plain")
+
+        self.stack.push(PlainState())
+        self.stack.render("a surface")
+        self.assertEqual(self.rendered, ["plain"])
+
+    def test_render_on_empty_stack_is_a_no_op(self) -> None:
+        self.stack.render("a surface")
+        self.assertEqual(self.rendered, [])
